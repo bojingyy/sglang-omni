@@ -1,0 +1,41 @@
+diff --git a/mlx/backend/cuda/load.cpp b/mlx/backend/cuda/load.cpp
+index 2acc52f..2a6c6fa 100644
+--- a/mlx/backend/cuda/load.cpp
++++ b/mlx/backend/cuda/load.cpp
+@@ -33,6 +33,9 @@ void Load::eval_gpu(const std::vector<array>& inputs, array& out) {
+   auto size = out.size();
+   auto nbytes = size * out.itemsize();
+   out.set_data(cu::malloc_async(nbytes, encoder));
++  if (nbytes == 0) {
++    return;
++  }
+   auto out_ptr = malloc(nbytes);
+   reader_->read(static_cast<char*>(out_ptr), nbytes, offset_);
+   if (swap_endianness_) {
+@@ -48,13 +51,23 @@ void Load::eval_gpu(const std::vector<array>& inputs, array& out) {
+         break;
+     }
+   }
+-  CHECK_CUDA_ERROR(cudaMemcpyAsync(
++  // On Windows the copy finishes before the host buffer is freed, here,
++  // rather than in a host function queued after it on the stream. Under WDDM
++  // without hardware-accelerated GPU scheduling, loading a checkpoint queued
++  // hundreds of pageable copies, each followed by such a host function, and
++  // the stream stopped making progress: the first eval of the weights spun in
++  // the driver forever (CUDA_LAUNCH_BLOCKING=1 hid it).
++  cudaError_t status = cudaMemcpyAsync(
+       gpu_ptr<void>(out),
+       out_ptr,
+       nbytes,
+       cudaMemcpyDefault,
+-      encoder.stream()));
+-  CHECK_CUDA_ERROR(cudaLaunchHostFunc(encoder.stream(), free, out_ptr));
++      encoder.stream());
++  if (status == cudaSuccess) {
++    status = cudaStreamSynchronize(encoder.stream());
++  }
++  free(out_ptr);
++  CHECK_CUDA_ERROR(status);
+ }
+ 
+ } // namespace mlx::core
