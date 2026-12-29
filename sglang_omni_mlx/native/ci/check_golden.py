@@ -157,16 +157,22 @@ def model_directory(data_root: Path, repo: str) -> Path:
 
 
 def chip() -> str:
-    return subprocess.run(
-        ["sysctl", "-n", "machdep.cpu.brand_string"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
+    """The Apple chip, or elsewhere the first NVIDIA GPU, that the outputs come from."""
+    if sys.platform == "darwin":
+        command = ["sysctl", "-n", "machdep.cpu.brand_string"]
+    else:
+        command = ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"]
+    return (
+        subprocess.run(command, check=True, capture_output=True, text=True)
+        .stdout.strip()
+        .splitlines()[0]
+    )
 
 
 def write_golden(path: Path, golden: dict) -> None:
-    path.write_text(json.dumps(golden, ensure_ascii=False, indent=1) + "\n")
+    path.write_text(
+        json.dumps(golden, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+    )
 
 
 def report(lines: list[str], failures: list[str]) -> None:
@@ -174,7 +180,7 @@ def report(lines: list[str], failures: list[str]) -> None:
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
-        with open(summary, "a") as handle:
+        with open(summary, "a", encoding="utf-8") as handle:
             handle.write(text)
     else:
         pass
@@ -290,6 +296,8 @@ def check(
 
 def run(transcribe_corpus: TranscribeCorpus) -> None:
     """Checks, records or imports one golden file; transcribe_corpus runs the model."""
+    # Note (Bojing Yu): the report's texts and its delta column are not in a Windows console's code page.
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime-bin", type=Path)
     parser.add_argument("--data-root", type=Path)
@@ -299,9 +307,9 @@ def run(transcribe_corpus: TranscribeCorpus) -> None:
     parser.add_argument("--import", dest="import_path", type=Path)
     arguments = parser.parse_args()
 
-    golden = json.loads(arguments.golden.read_text())
+    golden = json.loads(arguments.golden.read_text(encoding="utf-8"))
     if arguments.import_path:
-        outputs = json.loads(arguments.import_path.read_text())
+        outputs = json.loads(arguments.import_path.read_text(encoding="utf-8"))
         if outputs["model"] != golden["model"]:
             raise SystemExit(f"{arguments.import_path} is not {golden['model']}")
         else:
@@ -341,7 +349,9 @@ def run(transcribe_corpus: TranscribeCorpus) -> None:
         row["id"]: row
         for row in map(
             json.loads,
-            (CI_DIRECTORY / "corpus" / "manifest.jsonl").read_text().splitlines(),
+            (CI_DIRECTORY / "corpus" / "manifest.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines(),
         )
         if row["duration"] > golden.get("clips_over_seconds", 0)
     }
@@ -401,7 +411,8 @@ def run(transcribe_corpus: TranscribeCorpus) -> None:
                 ensure_ascii=False,
                 indent=1,
             )
-            + "\n"
+            + "\n",
+            encoding="utf-8",
         )
     else:
         pass

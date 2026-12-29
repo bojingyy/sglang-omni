@@ -57,6 +57,7 @@ def transcribe(
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     results = {}
     for line in completed.stdout.splitlines():

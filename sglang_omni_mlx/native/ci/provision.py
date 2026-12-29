@@ -37,7 +37,7 @@ def sha256(path: Path) -> str:
 
 def read_hashes(path: Path) -> dict[str, str]:
     hashes = {}
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip():
             digest, name = line.split(maxsplit=1)
             hashes[name.strip()] = digest

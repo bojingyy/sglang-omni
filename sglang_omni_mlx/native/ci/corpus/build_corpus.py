@@ -47,7 +47,7 @@ def load(path_or_bytes) -> np.ndarray:
 def librispeech(root: Path) -> list[dict]:
     items = []
     for trans in sorted(root.glob("LibriSpeech/test-clean/*/*/*.trans.txt")):
-        for line in trans.read_text().splitlines():
+        for line in trans.read_text(encoding="utf-8").splitlines():
             uid, text = line.split(" ", 1)
             flac = trans.parent / f"{uid}.flac"
             info = sf.info(str(flac))
@@ -68,7 +68,7 @@ def librispeech(root: Path) -> list[dict]:
 def fleurs(root: Path, tsv: Path) -> list[dict]:
     items = []
     seen_sentences = set()
-    with tsv.open() as handle:
+    with tsv.open(encoding="utf-8") as handle:
         for row in csv.reader(handle, delimiter="\t", quoting=csv.QUOTE_NONE):
             sentence_id, file_name, raw = row[0], row[1], row[2]
             if sentence_id in seen_sentences:
@@ -264,7 +264,7 @@ def main() -> None:
         sf.write(clips / f"{clip_id}.wav", noisy, RATE, subtype="PCM_16")
         records.append({**base, "id": clip_id, "stratum": f"snr10_{base['lang']}"})
 
-    with (out / "manifest.jsonl").open("w") as handle:
+    with (out / "manifest.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
         for record in records:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
     by_stratum: dict[str, list[float]] = {}
